@@ -329,7 +329,7 @@
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      padding: 14px 14px;
+      padding: 12px 14px;
       border-radius: 10px;
       background: var(--input-bg);
       border: 1px solid var(--border-color);
@@ -354,14 +354,15 @@
 
     .time-slot-left {
       flex-shrink: 0;
+      min-width: 98px;
     }
     .time-slot-card .time-range {
       font-weight: 700;
-      font-size: 0.98rem;
+      font-size: 0.92rem;
       white-space: nowrap;
     }
     .time-slot-card .sub-label {
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       color: var(--text-sub);
       margin-top: 2px;
       white-space: nowrap;
@@ -373,28 +374,29 @@
       justify-content: flex-end;
       gap: 8px;
       text-align: right;
+      flex: 1;
       min-width: 0;
     }
     
     .time-slot-card .status-tag { 
-      font-size: 1.0rem; 
+      font-size: 0.92rem; 
       font-weight: 700; 
       letter-spacing: -0.01em;
       line-height: 1.35;
-      word-break: keep-all;
-      overflow-wrap: break-word;
+      word-break: break-word;
+      overflow-wrap: anywhere;
     }
     .time-slot-card .status-tag.fixed { color: #1565c0; }
     .time-slot-card .status-tag.user-res { color: #2e7d32; }
     .time-slot-card .status-tag.transferred { color: #e65100; }
-    .time-slot-card .status-tag.banned { color: #c62828; font-size: 0.88rem; }
+    .time-slot-card .status-tag.banned { color: #c62828; font-size: 0.85rem; }
     .time-slot-card .status-tag.empty {
       display: inline-block;
       color: #2e7d32;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       line-height: 1.3;
       background: #e8f5e9;
-      padding: 6px 12px;
+      padding: 5px 10px;
       border-radius: 12px;
       border: 1px solid #a5d6a7;
       text-align: center;
@@ -402,7 +404,7 @@
     }
     .time-slot-card .status-tag.empty small {
       display: block;
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       font-weight: 500;
       margin-top: 1px;
     }
@@ -496,6 +498,17 @@
       margin-right: 6px;
       vertical-align: middle;
     }
+
+    /* イベント出欠集計バッジ・枠 */
+    .att-summary-box {
+      background: var(--input-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-top: 8px;
+      font-size: 0.85rem;
+      line-height: 1.5;
+    }
   </style>
 </head>
 <body>
@@ -581,6 +594,14 @@
 
   <!-- 2. 出欠タブ -->
   <div id="tab-attendance" class="tab-content hidden">
+    <!-- 全体イベントの出欠回答カード -->
+    <div class="card">
+      <h3>全体イベントの出欠回答</h3>
+      <p style="font-size:0.8rem; color:var(--text-sub); margin-top:0;">三役が作成した部活全体イベントの参加・欠席を回答してください。</p>
+      <div id="member-events-attendance-list">読み込み中...</div>
+    </div>
+
+    <!-- 所属バンドのシフト出欠確認 -->
     <div class="card">
       <h3>所属バンドのシフト出欠確認</h3>
       <label>対象日を選択</label>
@@ -591,7 +612,6 @@
 
   <!-- 3. バンド作成・参加タブ（一覧ビュー ＋ 個別詳細ページビュー） -->
   <div id="tab-bands" class="tab-content hidden">
-    <!-- バンド一覧ビュー -->
     <div id="band-list-view">
       <div class="card">
         <h3>新しいバンドを作成する</h3>
@@ -608,7 +628,6 @@
       </div>
     </div>
 
-    <!-- バンド個別詳細ビュー -->
     <div id="band-detail-view" class="hidden">
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
@@ -694,8 +713,27 @@
   <div id="tab-admin" class="tab-content hidden">
     <div class="card admin-card">
       <h3>三役専用管理メニュー</h3>
-      
-      <h4>1. 曜日別 固定シフト枠の追加・編集</h4>
+
+      <!-- 0. イベント作成・出欠集計（三役専用） -->
+      <h4>1. イベント作成・出欠集計（参加者・欠席者・未入力者確認）</h4>
+      <p style="font-size:0.8rem; color:var(--text-sub); margin-top:0;">作成したイベントは「出欠」タブに表示され、部員が出欠を回答できます。欠席者および未入力者の一覧は三役のみ閲覧できます。</p>
+      <form onsubmit="handleCreateAttendanceEvent(event)">
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <div style="flex:2; min-width:180px;">
+            <label>イベント名</label>
+            <input type="text" id="att-event-title" placeholder="例: 文化祭ライブ、総会、打ち上げ" required>
+          </div>
+          <div style="flex:1; min-width:140px;">
+            <label>開催日</label>
+            <input type="date" id="att-event-date" required>
+          </div>
+        </div>
+        <button type="submit">出欠確認イベントを作成する</button>
+      </form>
+      <div id="admin-events-attendance-summary" style="margin-top:14px;">読み込み中...</div>
+
+      <hr style="margin:22px 0; border-color: var(--border-color);">
+      <h4>2. 曜日別 固定シフト枠の追加・編集</h4>
       <p style="font-size:0.8rem; color:var(--text-sub); margin-top:0;">枠表に表示される曜日ごとの確定シフトを追加・管理します。</p>
       <form onsubmit="handleSaveFixedShift(event)">
         <div style="display:flex; gap:10px;">
@@ -729,8 +767,8 @@
       </form>
       <div id="admin-fixed-schedule-list" style="margin-top:14px;"></div>
 
-      <hr style="margin:20px 0; border-color: var(--border-color);">
-      <h4>2. 部室使用禁止期間の設定</h4>
+      <hr style="margin:22px 0; border-color: var(--border-color);">
+      <h4>3. 部室使用禁止期間の設定</h4>
       <p style="font-size:0.8rem; color:var(--text-sub); margin-top:0;">指定した開始日時から終了日時まで、枠表への予約・譲受を禁止します。</p>
       <form onsubmit="handleAddBanPeriod(event)">
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -759,19 +797,19 @@
       </form>
       <div id="admin-ban-list" style="margin-top:12px;"></div>
 
-      <hr style="margin:20px 0; border-color: var(--border-color);">
-      <h4>3. 日別 全バンドシフトの出欠集計</h4>
+      <hr style="margin:22px 0; border-color: var(--border-color);">
+      <h4>4. 日別 全バンドシフトの出欠集計</h4>
       <label>確認したい日付を選択</label>
       <input type="date" id="admin-attendance-date" onchange="loadAdminAttendance()">
       <div id="admin-attendance-list" style="margin-top:12px;"></div>
 
-      <hr style="margin:20px 0; border-color: var(--border-color);">
-      <h4>4. 提出されたシフト希望の確認・集計</h4>
+      <hr style="margin:22px 0; border-color: var(--border-color);">
+      <h4>5. 提出されたシフト希望の確認・集計</h4>
       <button class="btn-secondary btn-small" onclick="downloadShiftRequestsCSV()">希望一覧をCSVダウンロード</button>
       <div id="admin-shift-requests" style="margin-top:10px;"></div>
 
-      <hr style="margin:20px 0; border-color: var(--border-color);">
-      <h4>5. 全体イベント・お知らせ編集</h4>
+      <hr style="margin:22px 0; border-color: var(--border-color);">
+      <h4>6. 全体イベント・お知らせ編集</h4>
       <p style="font-size:0.8rem; color:var(--text-sub); margin-top:0;">投稿したお知らせは枠表タブの最上部に表示されます。</p>
       <form id="form-event" onsubmit="handleAddEvent(event)">
         <input type="text" id="event-title" placeholder="お知らせ内容を入力" required>
@@ -779,16 +817,16 @@
       </form>
       <div id="admin-notice-list" style="margin-top:12px;"></div>
 
-      <hr style="margin:20px 0; border-color: var(--border-color);">
-      <h4>6. 部員管理（部費納入・アカウント削除）</h4>
+      <hr style="margin:22px 0; border-color: var(--border-color);">
+      <h4>7. 部員管理（部費納入・アカウント削除）</h4>
       <div style="display:flex; gap:10px; margin-bottom:12px;">
         <button class="btn-secondary btn-small" onclick="toggleAllFee(true)">全員「納入済み」にする</button>
         <button class="btn-secondary btn-small" onclick="toggleAllFee(false)">全員「未納」にする</button>
       </div>
       <div id="fee-management-list"></div>
 
-      <hr style="margin:20px 0; border-color: var(--border-color);">
-      <h4>7. 個人情報・個人予約データのリセット</h4>
+      <hr style="margin:22px 0; border-color: var(--border-color);">
+      <h4>8. 個人情報・個人予約データのリセット</h4>
       <p style="font-size:0.8rem; color:#c62828; margin-top:0;">確定シフト枠とバンド名だけを残し、部員名簿・個人予約・出欠等の個人データを一括クリアします。</p>
       <button class="btn-danger btn-small" onclick="resetPersonalData()">名簿・個人データの初期化を実行</button>
     </div>
@@ -884,7 +922,6 @@
     return `${y}-${m}-${day}`;
   }
 
-  // YYYY-MM-DD を 11/13(金) の形式に変換
   function formatMonthDayWithWeek(dateStr) {
     if (!dateStr) return '';
     const parts = dateStr.split('-');
@@ -908,7 +945,6 @@
     return `${num}${dept || ''}`;
   }
 
-  // 10分刻みの時刻オプション（09:00〜20:00）を生成してselect要素へセット
   function populateTenMinuteTimeSelects() {
     const times = [];
     for (let h = 9; h <= 20; h++) {
@@ -936,7 +972,6 @@
     });
   }
 
-  // プルダウンに最も近い選択肢をセット（12:55などの枠タップ時にも対応）
   function setSelectTimeClosest(selectId, targetTime) {
     const el = document.getElementById(selectId);
     if (!el) return;
@@ -945,7 +980,6 @@
       el.value = targetTime;
       return;
     }
-    // 10分刻みに切り上げ調整（例: 12:55 -> 13:00）
     const [hhStr, mmStr] = targetTime.split(':');
     let h = parseInt(hhStr, 10);
     let m = Math.ceil(parseInt(mmStr, 10) / 10) * 10;
@@ -1036,6 +1070,8 @@
     if (attDateInput) attDateInput.value = todayStr;
     const adminAttDateInput = document.getElementById('admin-attendance-date');
     if (adminAttDateInput) adminAttDateInput.value = todayStr;
+    const attEventDateInput = document.getElementById('att-event-date');
+    if (attEventDateInput) attEventDateInput.value = todayStr;
 
     loadNotices();
     loadBanPeriods(() => {
@@ -1059,7 +1095,6 @@
     }
   });
 
-  // --- ログイン・新規登録・プロフィール編集 ---
   function openLoginModal() {
     document.getElementById('profile-modal').classList.add('hidden');
     document.getElementById('login-name-input').value = '';
@@ -1208,6 +1243,201 @@
     });
   }
 
+  // --- 全体イベント出欠確認（三役作成・部員回答・三役限定集計） ---
+  function handleCreateAttendanceEvent(e) {
+    e.preventDefault();
+    if (!currentUser || !['部長', '副部長', '会計'].includes(currentUser.role)) {
+      return alert('三役のみ作成できます。');
+    }
+    const titleInput = document.getElementById('att-event-title');
+    const dateInput = document.getElementById('att-event-date');
+    const title = titleInput.value.trim();
+    const eventDate = dateInput.value;
+    if (!title || !eventDate) return;
+
+    db.collection('attendance_events').add({
+      title: title,
+      date: eventDate,
+      createdBy: currentUser.name,
+      createdAt: new Date()
+    }).then(() => {
+      titleInput.value = '';
+      alert(`イベント「${title} (${formatMonthDayWithWeek(eventDate)})」の出欠募集を作成しました。`);
+      loadAdminEventAttendanceSummary();
+      loadMemberEventAttendance();
+      loadReminders();
+    });
+  }
+
+  function deleteAttendanceEvent(eventId, title) {
+    if (!confirm(`イベント「${title}」を削除しますか？回答データも無効になります。`)) return;
+    db.collection('attendance_events').doc(eventId).delete().then(() => {
+      loadAdminEventAttendanceSummary();
+      loadMemberEventAttendance();
+      loadReminders();
+    });
+  }
+
+  function submitEventAttendance(eventId, status) {
+    if (!currentUser) return alert('先にログインしてください');
+    const docId = `${eventId}_${currentUser.id}`;
+    db.collection('event_attendance').doc(docId).set({
+      eventId: eventId,
+      userId: currentUser.id,
+      userName: currentUser.name,
+      userGrade: currentUser.grade,
+      userDept: currentUser.dept,
+      status: status,
+      updatedAt: new Date()
+    }).then(() => {
+      loadMemberEventAttendance();
+      if (['部長', '副部長', '会計'].includes(currentUser.role)) {
+        loadAdminEventAttendanceSummary();
+      }
+      loadReminders();
+    });
+  }
+
+  // 一般部員（および全員）向けの「出欠」タブ回答UI（欠席者・未入力者一覧は非表示）
+  function loadMemberEventAttendance() {
+    const container = document.getElementById('member-events-attendance-list');
+    if (!container) return;
+    container.innerHTML = '読み込み中...';
+
+    db.collection('attendance_events').orderBy('date', 'asc').get().then(evSnap => {
+      if (evSnap.empty) {
+        container.innerHTML = '<p style="color:var(--text-sub); font-size:0.85rem; margin:0;">現在出欠を募集しているイベントはありません。</p>';
+        return;
+      }
+
+      let events = [];
+      evSnap.forEach(doc => events.push({ id: doc.id, ...doc.data() }));
+
+      db.collection('event_attendance').get().then(attSnap => {
+        let myStatusMap = {};
+        attSnap.forEach(doc => {
+          const d = doc.data();
+          if (currentUser && d.userId === currentUser.id) {
+            myStatusMap[d.eventId] = d.status;
+          }
+        });
+
+        let html = '';
+        events.forEach(ev => {
+          const myStatus = myStatusMap[ev.id] || null;
+          const statusBadge = myStatus
+            ? `<span style="font-size:0.78rem; font-weight:700; color:${myStatus === '参加' ? '#2e7d32' : '#c62828'};">回答済み: ${myStatus}</span>`
+            : `<span style="font-size:0.78rem; font-weight:700; color:#e65100;">未回答</span>`;
+
+          html += `
+            <div style="background:var(--input-bg); padding:14px; border-radius:8px; margin-bottom:10px; border:1px solid var(--border-color);">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                <div>
+                  <strong style="color:var(--accent-dark); font-size:1.0rem;">${ev.title}</strong>
+                  <div style="font-size:0.82rem; color:var(--text-sub); margin-top:2px;">開催日: ${formatMonthDayWithWeek(ev.date)}</div>
+                </div>
+                <div style="flex-shrink:0;">${statusBadge}</div>
+              </div>
+              <div style="margin-top:10px; display:flex; align-items:center; gap:8px;">
+                <small style="color:var(--text-sub);">出欠選択: </small>
+                <button class="status-btn ${myStatus === '参加' ? 'active-yes' : 'btn-secondary'}" onclick="submitEventAttendance('${ev.id}', '参加')">参加</button>
+                <button class="status-btn ${myStatus === '欠席' ? 'active-no' : 'btn-secondary'}" onclick="submitEventAttendance('${ev.id}', '欠席')">欠席</button>
+              </div>
+            </div>
+          `;
+        });
+        container.innerHTML = html;
+      });
+    });
+  }
+
+  // 三役専用：イベントごとの「参加者・欠席者・未入力者」集計表示
+  function loadAdminEventAttendanceSummary() {
+    const container = document.getElementById('admin-events-attendance-summary');
+    if (!container) return;
+    if (!currentUser || !['部長', '副部長', '会計'].includes(currentUser.role)) {
+      container.innerHTML = '';
+      return;
+    }
+    container.innerHTML = '読み込み中...';
+
+    Promise.all([
+      db.collection('users').get(),
+      db.collection('attendance_events').orderBy('date', 'asc').get(),
+      db.collection('event_attendance').get()
+    ]).then(([usersSnap, eventsSnap, attSnap]) => {
+      if (eventsSnap.empty) {
+        container.innerHTML = '<p style="font-size:0.85rem; color:var(--text-sub);">作成されたイベントはありません。</p>';
+        return;
+      }
+
+      let allUsers = [];
+      usersSnap.forEach(doc => allUsers.push(doc.data()));
+      allUsers.sort((a, b) => (a.grade > b.grade ? 1 : -1));
+
+      let events = [];
+      eventsSnap.forEach(doc => events.push({ id: doc.id, ...doc.data() }));
+
+      let attRecords = [];
+      attSnap.forEach(doc => attRecords.push(doc.data()));
+
+      let html = '';
+      events.forEach(ev => {
+        const evRecords = attRecords.filter(r => r.eventId === ev.id);
+        let statusByUserId = {};
+        evRecords.forEach(r => {
+          statusByUserId[r.userId] = r.status;
+        });
+
+        let yesList = [];
+        let noList = [];
+        let unenteredList = [];
+
+        allUsers.forEach(u => {
+          const uTag = formatUserTag(u.grade, u.dept);
+          const displayLabel = `${uTag}${u.name}`;
+          const st = statusByUserId[u.id];
+          if (st === '参加') {
+            yesList.push(displayLabel);
+          } else if (st === '欠席') {
+            noList.push(displayLabel);
+          } else {
+            unenteredList.push(displayLabel);
+          }
+        });
+
+        const escapedTitle = ev.title.replace(/'/g, "\\'");
+        html += `
+          <div style="background:#ffffff; padding:14px; border-radius:8px; margin-bottom:12px; border:1px solid var(--border-color);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+              <div>
+                <strong style="font-size:1.0rem; color:var(--accent-dark);">${ev.title}</strong>
+                <span style="font-size:0.82rem; color:var(--text-sub); margin-left:6px;">(${formatMonthDayWithWeek(ev.date)})</span>
+              </div>
+              <button class="btn-small btn-danger" style="margin:0; flex-shrink:0;" onclick="deleteAttendanceEvent('${ev.id}', '${escapedTitle}')">削除</button>
+            </div>
+            <div class="att-summary-box">
+              <div style="margin-bottom:6px;">
+                <span style="color:#2e7d32; font-weight:700;">参加 (${yesList.length}名):</span>
+                <span>${yesList.join(', ') || 'なし'}</span>
+              </div>
+              <div style="margin-bottom:6px;">
+                <span style="color:#c62828; font-weight:700;">欠席 (${noList.length}名):</span>
+                <span>${noList.join(', ') || 'なし'}</span>
+              </div>
+              <div>
+                <span style="color:#e65100; font-weight:700;">未入力 (${unenteredList.length}名):</span>
+                <span>${unenteredList.join(', ') || 'なし（全員回答済み）'}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      });
+
+      container.innerHTML = html;
+    });
+  }
+
   // --- 全体お知らせ機能 ---
   function handleAddEvent(e) {
     e.preventDefault();
@@ -1268,7 +1498,6 @@
     });
   }
 
-  // --- 部室使用禁止期間設定 ---
   function handleAddBanPeriod(e) {
     e.preventDefault();
     const sDate = document.getElementById('ban-start-date').value;
@@ -1353,7 +1582,6 @@
     return null;
   }
 
-  // --- スケジュール・枠表・MYスケジュール ---
   function loadFixedScheduleFromDB(callback) {
     db.collection('system').doc('fixed_schedule').get().then(doc => {
       if (doc.exists && doc.data().schedule) {
@@ -1452,7 +1680,7 @@
           purposeText = '予約・使用不可';
         } else if (fixed) {
           if (userRes && userRes.isTransfer) {
-            statusHtml = `<span class="status-tag transferred">${fixed.band}<br><small style="font-size:0.78rem; color:#e65100; font-weight:500;">代: ${userRes.purpose} (${userRes.userName})</small></span>`;
+            statusHtml = `<span class="status-tag transferred">${fixed.band}<br><small style="font-size:0.76rem; color:#e65100; font-weight:500;">代: ${userRes.purpose} (${userRes.userName})</small></span>`;
             purposeText = 'シフト譲受練習';
           } else {
             statusHtml = `<span class="status-tag fixed">${fixed.band}</span>`;
@@ -1461,7 +1689,7 @@
           }
         } else if (userRes) {
           const timeRangeStr = userRes.startTime ? `${userRes.startTime}〜${userRes.endTime}` : slot;
-          statusHtml = `<span class="status-tag user-res">${userRes.purpose}<br><small style="font-size:0.78rem; color:var(--text-sub); font-weight:500;">(${userRes.userName})</small></span>`;
+          statusHtml = `<span class="status-tag user-res">${userRes.purpose}<br><small style="font-size:0.76rem; color:var(--text-sub); font-weight:500;">(${userRes.userName})</small></span>`;
           purposeText = `部員予約 [${timeRangeStr}]`;
         } else {
           cardClass = 'is-empty';
@@ -1478,7 +1706,7 @@
             </div>
             <div class="time-slot-right">
               ${statusHtml}
-              ${(!banInfo && fixed && !userRes) ? `<button class="btn-small btn-secondary" style="margin:0; flex-shrink:0;" onclick="event.stopPropagation(); promptTransfer('${dateStr}', '${slotStart}', '${slotEnd}', '${fixed.band}')">譲受</button>` : ''}
+              ${(!banInfo && fixed && !userRes) ? `<button class="btn-small btn-secondary" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); promptTransfer('${dateStr}', '${slotStart}', '${slotEnd}', '${fixed.band}')">譲受</button>` : ''}
             </div>
           </div>
         `;
@@ -1527,6 +1755,7 @@
 
     if (isExec) {
       document.getElementById('admin-tab-btn').classList.remove('hidden');
+      loadAdminEventAttendanceSummary();
       loadAdminShiftRequests();
       loadAdminAttendance();
       renderAdminFixedScheduleList();
@@ -1536,6 +1765,7 @@
       document.getElementById('admin-tab-btn').classList.add('hidden');
     }
 
+    loadMemberEventAttendance();
     loadReminders();
     loadMySchedule();
     loadBands();
@@ -1553,6 +1783,7 @@
     if (tabId === 'tab-chat') loadChat();
     if (tabId === 'tab-attendance') {
       document.getElementById('attendance-date').value = getTodayLocalStr();
+      loadMemberEventAttendance();
       loadAttendance();
     }
     if (tabId === 'tab-bands') {
@@ -1562,6 +1793,7 @@
     if (tabId === 'tab-part-search') loadPartMembers();
     if (tabId === 'tab-admin') {
       document.getElementById('admin-attendance-date').value = getTodayLocalStr();
+      loadAdminEventAttendanceSummary();
       loadAdminAttendance();
       renderAdminFixedScheduleList();
       renderAdminBanList();
@@ -1617,14 +1849,30 @@
     });
 
     const today = getTodayLocalStr();
-    db.collection('reservations').where('date', '==', today).get().then(snapshot => {
-      snapshot.forEach(doc => {
+
+    Promise.all([
+      db.collection('reservations').where('date', '==', today).get(),
+      db.collection('attendance_events').get(),
+      db.collection('event_attendance').where('userId', '==', currentUser.id).get()
+    ]).then(([resSnap, evSnap, myEvAttSnap]) => {
+      resSnap.forEach(doc => {
         const d = doc.data();
         if (d.userId === currentUser.id) {
           const tDisplay = d.startTime ? `${d.startTime}〜${d.endTime}` : d.time;
           messages.push(`[本日予約] ${formatMonthDayWithWeek(d.date)} ${tDisplay} に部室予約があります (${d.purpose})`);
         }
       });
+
+      let answeredEventIds = new Set();
+      myEvAttSnap.forEach(doc => answeredEventIds.add(doc.data().eventId));
+
+      evSnap.forEach(doc => {
+        const ev = doc.data();
+        if (!answeredEventIds.has(doc.id)) {
+          messages.push(`[出欠未回答] イベント「${ev.title} (${formatMonthDayWithWeek(ev.date)})」の出欠が未入力です。「出欠」タブから回答してください。`);
+        }
+      });
+
       if (messages.length > 0) {
         remindBox.innerHTML = messages.join('<br>');
         remindBox.classList.remove('hidden');
@@ -1643,7 +1891,6 @@
     db.collection('reservations').where('userId', '==', currentUser.id).get().then(snapshot => {
       let combinedItems = [];
 
-      // 1. 個人予約データ
       snapshot.forEach(doc => {
         const d = doc.data();
         if (d.date >= today) {
@@ -1658,7 +1905,6 @@
         }
       });
 
-      // 2. 所属バンドのシフトデータ
       myShifts.forEach(s => {
         combinedItems.push({
           sortKey: `${s.date}_${s.start}`,
@@ -1743,7 +1989,7 @@
     });
   }
 
-  // --- 出欠確認 ---
+  // --- バンドシフト出欠確認 ---
   function loadAttendance() {
     let dateInput = document.getElementById('attendance-date');
     if (!dateInput.value) dateInput.value = getTodayLocalStr();
@@ -1895,7 +2141,7 @@
     });
   }
 
-  // --- バンド管理・バンド名変更 ---
+  // --- バンド管理 ---
   function handleCreateBand(e) {
     e.preventDefault();
     if (!currentUser) return alert('先にログインしてください');
@@ -1988,7 +2234,6 @@
           }
           if (!memberDisplay) memberDisplay = 'メンバー未登録';
 
-          // 1行目: 加入・サポート（同じ濃い色）、2行目: リーダーになる（別色・サブカラー）
           const escapedName = b.name.replace(/'/g, "\\'");
           const joinBtnHtml = isMember
             ? '<span style="font-size:0.8rem; color:#2e7d32; font-weight:700; padding:4px 6px; white-space:nowrap;">加入中</span>'
@@ -2332,7 +2577,6 @@
     alert(`「${bandName}」に${type === 'regular' ? 'メンバー' : 'サポートメンバー'}として加入しました。`);
   }
 
-  // --- パート検索・名簿・チャット・シフト希望 ---
   function loadPartMembers() {
     const part = document.getElementById('part-search-select').value;
     const title = document.getElementById('part-search-title');
@@ -2585,7 +2829,7 @@
   function resetPersonalData() {
     if (!confirm("本当に名簿・部員プロフィールや予約・出欠などの個人データをリセットしますか？確定シフト枠とバンド名一覧は保持されます。")) return;
 
-    const collectionsToDelete = ['users', 'reservations', 'attendance', 'shift_requests', 'notices', 'ban_periods'];
+    const collectionsToDelete = ['users', 'reservations', 'attendance', 'shift_requests', 'notices', 'ban_periods', 'attendance_events', 'event_attendance'];
     
     let promises = collectionsToDelete.map(colName => {
       return db.collection(colName).get().then(snapshot => {

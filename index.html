@@ -888,12 +888,17 @@
         <div class="chip" onclick="toggleChip(this)" data-part="Key">Key</div>
       </div>
       <label>役職</label>
-      <select id="prof-role" required>
+      <select id="prof-role" onchange="toggleExecPassGroup()" required>
         <option value="部員">部員</option>
         <option value="部長">部長</option>
         <option value="副部長">副部長</option>
         <option value="会計">会計</option>
       </select>
+      <div id="exec-pass-group" class="hidden" style="background:#fff8e7; border:1px solid #ffe0b2; padding:12px; border-radius:8px; margin-top:10px;">
+        <label style="margin-top:0; color:#8c6d1f; font-weight:700;">三役認証パスワード（必須）</label>
+        <input type="password" id="prof-exec-pass" placeholder="三役用パスワードを入力" style="background:#ffffff;">
+        <p style="font-size:0.75rem; color:#8c6d1f; margin:6px 0 0 0;">※部長・副部長・会計として登録するにはパスワードが必要です。</p>
+      </div>
       <label>一言コメント</label>
       <textarea id="prof-comment" rows="2" placeholder="よろしくお願いします！"></textarea>
       <button type="submit">保存して登録する</button>
@@ -1128,6 +1133,16 @@
 
       currentUser = matchedUsers[0];
       localStorage.setItem('onken_user', JSON.stringify(currentUser));
+      if (['部長', '副部長', '会計'].includes(currentUser.role)) {
+        db.collection('role_alerts').add({
+          userName: currentUser.name,
+          userGrade: currentUser.grade || '',
+          userDept: currentUser.dept || '-',
+          role: currentUser.role,
+          action: '三役アカウントにログイン',
+          createdAt: new Date()
+        });
+      }
       document.getElementById('login-modal').classList.add('hidden');
       alert(`${currentUser.name} としてログインしました。データを同期しました。`);
       renderUI();
@@ -1150,8 +1165,10 @@
       document.getElementById('prof-dept').value = 'AC';
       document.getElementById('prof-role').value = '部員';
       document.getElementById('prof-comment').value = '';
+      document.getElementById('prof-exec-pass').value = '';
       document.querySelectorAll('#part-chips .chip').forEach(chip => chip.classList.remove('selected'));
       toggleDeptSelect();
+      toggleExecPassGroup();
     } else {
       titleEl.innerText = 'プロフィール編集';
       if (currentUser) {
@@ -1160,6 +1177,7 @@
         document.getElementById('prof-grade').value = currentUser.grade || '1年';
         document.getElementById('prof-dept').value = currentUser.dept || 'AC';
         document.getElementById('prof-role').value = currentUser.role || '部員';
+        document.getElementById('prof-exec-pass').value = '';
         document.getElementById('prof-comment').value = currentUser.comment || '';
 
         document.querySelectorAll('#part-chips .chip').forEach(chip => {
@@ -1167,6 +1185,7 @@
           else chip.classList.remove('selected');
         });
         toggleDeptSelect();
+        toggleExecPassGroup();
       }
     }
     document.getElementById('profile-modal').classList.remove('hidden');
@@ -1188,6 +1207,20 @@
     else deptGroup.classList.remove('hidden');
   }
 
+  function toggleExecPassGroup() {
+    const role = document.getElementById('prof-role').value;
+    const passGroup = document.getElementById('exec-pass-group');
+    const passInput = document.getElementById('prof-exec-pass');
+    if (['部長', '副部長', '会計'].includes(role)) {
+      passGroup.classList.remove('hidden');
+    } else {
+      passGroup.classList.add('hidden');
+      passInput.value = '';
+    }
+  }
+
+  const EXEC_PASSCODE = "onken2026";
+
   function handleSaveProfile(e) {
     e.preventDefault();
     const parts = Array.from(document.querySelectorAll('#part-chips .chip.selected')).map(c => c.dataset.part);
@@ -1196,7 +1229,17 @@
     const gradeInput = document.getElementById('prof-grade').value;
     const deptInput = gradeInput.includes('専攻科') ? '-' : document.getElementById('prof-dept').value;
     const roleInput = document.getElementById('prof-role').value;
+    const execPassInput = document.getElementById('prof-exec-pass').value;
     const commentInput = document.getElementById('prof-comment').value;
+
+    const isExecRole = ['部長', '副部長', '会計'].includes(roleInput);
+    if (isExecRole) {
+      if (execPassInput !== EXEC_PASSCODE) {
+        alert('三役認証パスワードが正しくありません。一般部員として登録する場合は役職を「部員」に変更してください。');
+        document.getElementById('prof-exec-pass').focus();
+        return;
+      }
+    }
 
     db.collection('users').where('name', '==', nameInput).get().then(snapshot => {
       let existingSameNameUser = null;
@@ -1236,7 +1279,19 @@
       }
 
       localStorage.setItem('onken_user', JSON.stringify(currentUser));
-      return db.collection('users').doc(currentUser.id).set(currentUser);
+      const saveUserPromise = db.collection('users').doc(currentUser.id).set(currentUser);
+      if (isExecRole) {
+        const alertPromise = db.collection('role_alerts').add({
+          userName: nameInput,
+          userGrade: gradeInput,
+          userDept: deptInput,
+          role: roleInput,
+          action: profileModalMode === 'register' ? '三役として新規登録' : '三役へ役職変更',
+          createdAt: new Date()
+        });
+        return Promise.all([saveUserPromise, alertPromise]);
+      }
+      return saveUserPromise;
     }).then(() => {
       document.getElementById('profile-modal').classList.add('hidden');
       renderUI();
@@ -1850,11 +1905,16 @@
 
     const today = getTodayLocalStr();
 
-    Promise.all([
+    const promises = [
       db.collection('reservations').where('date', '==', today).get(),
       db.collection('attendance_events').get(),
       db.collection('event_attendance').where('userId', '==', currentUser.id).get()
-    ]).then(([resSnap, evSnap, myEvAttSnap]) => {
+    ];
+    if (currentUser.role === '部長') {
+      promises.push(db.collection('role_alerts').orderBy('createdAt', 'desc').get());
+    }
+
+    Promise.all(promises).then(([resSnap, evSnap, myEvAttSnap, roleAlertSnap]) => {
       resSnap.forEach(doc => {
         const d = doc.data();
         if (d.userId === currentUser.id) {
@@ -1873,12 +1933,29 @@
         }
       });
 
+      if (currentUser.role === '部長' && roleAlertSnap && !roleAlertSnap.empty) {
+        roleAlertSnap.forEach(doc => {
+          const a = doc.data();
+          const uTag = formatUserTag(a.userGrade, a.userDept);
+          messages.unshift(
+            `<span style="color:#c62828; font-weight:700;">[部長通知] ${uTag}${a.userName} が「${a.role}」で${a.action}しました。</span> ` +
+            `<button class="btn-small btn-secondary" style="padding:2px 8px; font-size:0.72rem; margin-left:4px;" onclick="dismissRoleAlert('${doc.id}')">確認済み</button>`
+          );
+        });
+      }
+
       if (messages.length > 0) {
         remindBox.innerHTML = messages.join('<br>');
         remindBox.classList.remove('hidden');
       } else {
         remindBox.classList.add('hidden');
       }
+    });
+  }
+
+  function dismissRoleAlert(alertId) {
+    db.collection('role_alerts').doc(alertId).delete().then(() => {
+      loadReminders();
     });
   }
 

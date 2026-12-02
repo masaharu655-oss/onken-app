@@ -149,6 +149,18 @@
       line-height: 1.5;
     }
 
+    .role-alert-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px dashed #ffd599;
+    }
+    .role-alert-row:last-child {
+      border-bottom: none;
+    }
+
     /* お知らせバナー */
     .notice-card {
       background: #eef5fc;
@@ -714,7 +726,7 @@
     <div class="card admin-card">
       <h3>三役専用管理メニュー</h3>
 
-      <!-- 0. イベント作成・出欠集計（三役専用） -->
+      <!-- 1. イベント作成・出欠集計（三役専用） -->
       <h4>1. イベント作成・出欠集計（参加者・欠席者・未入力者確認）</h4>
       <p style="font-size:0.8rem; color:var(--text-sub); margin-top:0;">作成したイベントは「出欠」タブに表示され、部員が出欠を回答できます。欠席者および未入力者の一覧は三役のみ閲覧できます。</p>
       <form onsubmit="handleCreateAttendanceEvent(event)">
@@ -1353,7 +1365,6 @@
     });
   }
 
-  // 一般部員（および全員）向けの「出欠」タブ回答UI（欠席者・未入力者一覧は非表示）
   function loadMemberEventAttendance() {
     const container = document.getElementById('member-events-attendance-list');
     if (!container) return;
@@ -1406,7 +1417,6 @@
     });
   }
 
-  // 三役専用：イベントごとの「参加者・欠席者・未入力者」集計表示
   function loadAdminEventAttendanceSummary() {
     const container = document.getElementById('admin-events-attendance-summary');
     if (!container) return;
@@ -1698,6 +1708,16 @@
     }, 200);
   }
 
+  function cancelUserReservation(resId, label) {
+    if (!confirm(`「${label}」の予約・譲受を取り消しますか？`)) return;
+    db.collection('reservations').doc(resId).delete().then(() => {
+      alert('予約を取り消しました。');
+      if (selectedDateStr) loadTimelineForDate(selectedDateStr);
+      loadMySchedule();
+      loadReminders();
+    });
+  }
+
   function loadTimelineForDate(dateStr) {
     document.getElementById('res-date').value = dateStr;
 
@@ -1712,6 +1732,7 @@
 
     const container = document.getElementById('timeline-list');
     const dayFixedSchedule = FIXED_WEEKLY_SCHEDULE[dayJP] || [];
+    const isExec = currentUser && ['部長', '副部長', '会計'].includes(currentUser.role);
 
     db.collection('reservations').where('date', '==', dateStr).get().then(snapshot => {
       let userResList = [];
@@ -1728,6 +1749,7 @@
         let purposeText = '';
         let cardClass = '';
         let onClickAction = '';
+        let rightActionBtn = '';
 
         if (banInfo) {
           cardClass = 'is-banned';
@@ -1737,15 +1759,24 @@
           if (userRes && userRes.isTransfer) {
             statusHtml = `<span class="status-tag transferred">${fixed.band}<br><small style="font-size:0.76rem; color:#e65100; font-weight:500;">代: ${userRes.purpose} (${userRes.userName})</small></span>`;
             purposeText = 'シフト譲受練習';
+            if (currentUser && (userRes.userId === currentUser.id || isExec)) {
+              const escapedPurpose = userRes.purpose.replace(/'/g, "\\'");
+              rightActionBtn = `<button class="btn-small btn-danger" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); cancelUserReservation('${userRes.id}', '${escapedPurpose} (譲受)')">取消</button>`;
+            }
           } else {
             statusHtml = `<span class="status-tag fixed">${fixed.band}</span>`;
             purposeText = '確定シフト';
             onClickAction = `onclick="promptTransfer('${dateStr}', '${slotStart}', '${slotEnd}', '${fixed.band}')"`;
+            rightActionBtn = `<button class="btn-small btn-secondary" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); promptTransfer('${dateStr}', '${slotStart}', '${slotEnd}', '${fixed.band}')">譲受</button>`;
           }
         } else if (userRes) {
           const timeRangeStr = userRes.startTime ? `${userRes.startTime}〜${userRes.endTime}` : slot;
           statusHtml = `<span class="status-tag user-res">${userRes.purpose}<br><small style="font-size:0.76rem; color:var(--text-sub); font-weight:500;">(${userRes.userName})</small></span>`;
           purposeText = `部員予約 [${timeRangeStr}]`;
+          if (currentUser && (userRes.userId === currentUser.id || isExec)) {
+            const escapedPurpose = userRes.purpose.replace(/'/g, "\\'");
+            rightActionBtn = `<button class="btn-small btn-danger" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); cancelUserReservation('${userRes.id}', '${escapedPurpose}')">取消</button>`;
+          }
         } else {
           cardClass = 'is-empty';
           statusHtml = `<span class="status-tag empty">予約可能<small>(タップで選択)</small></span>`;
@@ -1761,7 +1792,7 @@
             </div>
             <div class="time-slot-right">
               ${statusHtml}
-              ${(!banInfo && fixed && !userRes) ? `<button class="btn-small btn-secondary" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); promptTransfer('${dateStr}', '${slotStart}', '${slotEnd}', '${fixed.band}')">譲受</button>` : ''}
+              ${rightActionBtn}
             </div>
           </div>
         `;
@@ -1820,6 +1851,7 @@
       document.getElementById('admin-tab-btn').classList.add('hidden');
     }
 
+    if (selectedDateStr) loadTimelineForDate(selectedDateStr);
     loadMemberEventAttendance();
     loadReminders();
     loadMySchedule();
@@ -1894,12 +1926,13 @@
   function loadReminders() {
     if (!currentUser) return;
     const remindBox = document.getElementById('remind-area');
-    let messages = [];
+    let normalMessages = [];
+    let roleAlertItems = [];
 
     const myShifts = getMyUpcomingShifts();
     myShifts.forEach(s => {
       if (s.isToday) {
-        messages.push(`[シフト] ${formatMonthDayWithWeek(s.date)} ${s.start}〜${s.end} にバンド「${s.band}」のシフトがあります。`);
+        normalMessages.push(`[シフト] ${formatMonthDayWithWeek(s.date)} ${s.start}〜${s.end} にバンド「${s.band}」のシフトがあります。`);
       }
     });
 
@@ -1919,7 +1952,7 @@
         const d = doc.data();
         if (d.userId === currentUser.id) {
           const tDisplay = d.startTime ? `${d.startTime}〜${d.endTime}` : d.time;
-          messages.push(`[本日予約] ${formatMonthDayWithWeek(d.date)} ${tDisplay} に部室予約があります (${d.purpose})`);
+          normalMessages.push(`[本日予約] ${formatMonthDayWithWeek(d.date)} ${tDisplay} に部室予約があります (${d.purpose})`);
         }
       });
 
@@ -1929,7 +1962,7 @@
       evSnap.forEach(doc => {
         const ev = doc.data();
         if (!answeredEventIds.has(doc.id)) {
-          messages.push(`[出欠未回答] イベント「${ev.title} (${formatMonthDayWithWeek(ev.date)})」の出欠が未入力です。「出欠」タブから回答してください。`);
+          normalMessages.push(`[出欠未回答] イベント「${ev.title} (${formatMonthDayWithWeek(ev.date)})」の出欠が未入力です。「出欠」タブから回答してください。`);
         }
       });
 
@@ -1937,25 +1970,72 @@
         roleAlertSnap.forEach(doc => {
           const a = doc.data();
           const uTag = formatUserTag(a.userGrade, a.userDept);
-          messages.unshift(
-            `<span style="color:#c62828; font-weight:700;">[部長通知] ${uTag}${a.userName} が「${a.role}」で${a.action}しました。</span> ` +
-            `<button class="btn-small btn-secondary" style="padding:2px 8px; font-size:0.72rem; margin-left:4px;" onclick="dismissRoleAlert('${doc.id}')">確認済み</button>`
-          );
+          roleAlertItems.push({
+            id: doc.id,
+            text: `${uTag}${a.userName} が「${a.role}」で${a.action}しました。`
+          });
         });
       }
 
-      if (messages.length > 0) {
-        remindBox.innerHTML = messages.join('<br>');
-        remindBox.classList.remove('hidden');
-      } else {
+      if (roleAlertItems.length === 0 && normalMessages.length === 0) {
         remindBox.classList.add('hidden');
+        return;
       }
+
+      let html = '';
+      if (roleAlertItems.length > 0) {
+        html += `<div style="margin-bottom:${normalMessages.length > 0 ? '8px' : '0'};">`;
+        if (roleAlertItems.length >= 2) {
+          html += `
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <span style="color:#c62828; font-weight:700; font-size:0.8rem;">部長通知 (${roleAlertItems.length}件)</span>
+              <button type="button" class="btn-small btn-danger" style="padding:3px 10px; font-size:0.74rem;" onclick="dismissAllRoleAlerts()">部長通知をすべて消去</button>
+            </div>
+          `;
+        }
+        roleAlertItems.forEach(item => {
+          html += `
+            <div class="role-alert-row" id="role-alert-${item.id}">
+              <span style="color:#c62828; font-weight:700; flex:1; min-width:0; word-break:break-word;">[部長通知] ${item.text}</span>
+              <button type="button" class="btn-small btn-danger" style="padding:4px 10px; font-size:0.75rem; flex-shrink:0;" onclick="dismissRoleAlert('${item.id}')">消去</button>
+            </div>
+          `;
+        });
+        html += `</div>`;
+      }
+
+      if (normalMessages.length > 0) {
+        html += normalMessages.join('<br>');
+      }
+
+      remindBox.innerHTML = html;
+      remindBox.classList.remove('hidden');
     });
   }
 
   function dismissRoleAlert(alertId) {
+    const rowEl = document.getElementById(`role-alert-${alertId}`);
+    if (rowEl) rowEl.remove();
+
     db.collection('role_alerts').doc(alertId).delete().then(() => {
       loadReminders();
+    }).catch(err => {
+      console.error(err);
+      alert('通知の削除に失敗しました。通信環境を確認して再度お試しください。');
+      loadReminders();
+    });
+  }
+
+  function dismissAllRoleAlerts() {
+    db.collection('role_alerts').get().then(snapshot => {
+      const batch = db.batch();
+      snapshot.forEach(doc => batch.delete(doc.ref));
+      return batch.commit();
+    }).then(() => {
+      loadReminders();
+    }).catch(err => {
+      console.error(err);
+      alert('一括削除に失敗しました。再度お試しください。');
     });
   }
 
@@ -1973,11 +2053,14 @@
         if (d.date >= today) {
           const tDisplay = d.startTime ? `${d.startTime}〜${d.endTime}` : d.time;
           combinedItems.push({
+            id: doc.id,
             sortKey: `${d.date}_${d.startTime || '00:00'}`,
             dateDisplay: formatMonthDayWithWeek(d.date),
             time: tDisplay,
             label: `${d.purpose} ${d.isTransfer ? '(譲受枠)' : '(個人予約)'}`,
-            isTodayShift: false
+            rawPurpose: d.purpose,
+            isTodayShift: false,
+            canCancel: true
           });
         }
       });
@@ -1988,7 +2071,8 @@
           dateDisplay: formatMonthDayWithWeek(s.date),
           time: `${s.start}〜${s.end}`,
           label: `${s.band} (確定シフト)`,
-          isTodayShift: s.isToday
+          isTodayShift: s.isToday,
+          canCancel: false
         });
       });
 
@@ -2002,7 +2086,10 @@
       let html = '<ul style="margin:0; padding-left:18px; font-size:0.88rem; line-height:1.55;">';
       combinedItems.forEach(item => {
         const todayBadge = item.isTodayShift ? '<span class="today-shift-badge">シフト</span>' : '';
-        html += `<li style="margin-bottom:4px;">${todayBadge}<strong>${item.dateDisplay} ${item.time}:</strong> ${item.label}</li>`;
+        const cancelBtn = item.canCancel
+          ? `<button class="btn-small btn-danger" style="margin:0 0 0 8px; padding:2px 8px; font-size:0.72rem; vertical-align:middle;" onclick="cancelUserReservation('${item.id}', '${item.dateDisplay} ${item.time} ${item.rawPurpose.replace(/'/g, "\\'")}')">取消</button>`
+          : '';
+        html += `<li style="margin-bottom:6px;">${todayBadge}<strong>${item.dateDisplay} ${item.time}:</strong> ${item.label}${cancelBtn}</li>`;
       });
       html += '</ul>';
       container.innerHTML = html;
@@ -2906,7 +2993,7 @@
   function resetPersonalData() {
     if (!confirm("本当に名簿・部員プロフィールや予約・出欠などの個人データをリセットしますか？確定シフト枠とバンド名一覧は保持されます。")) return;
 
-    const collectionsToDelete = ['users', 'reservations', 'attendance', 'shift_requests', 'notices', 'ban_periods', 'attendance_events', 'event_attendance'];
+    const collectionsToDelete = ['users', 'reservations', 'attendance', 'shift_requests', 'notices', 'ban_periods', 'attendance_events', 'event_attendance', 'role_alerts'];
     
     let promises = collectionsToDelete.map(colName => {
       return db.collection(colName).get().then(snapshot => {

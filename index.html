@@ -149,18 +149,6 @@
       line-height: 1.5;
     }
 
-    .role-alert-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 0;
-      border-bottom: 1px dashed #ffd599;
-    }
-    .role-alert-row:last-child {
-      border-bottom: none;
-    }
-
     /* お知らせバナー */
     .notice-card {
       background: #eef5fc;
@@ -679,9 +667,10 @@
   <div id="tab-roster" class="tab-content hidden">
     <div class="card">
       <h3>部員名簿</h3>
+      <p style="font-size:0.8rem; color:var(--text-sub); margin-top:0;">専攻科 → 5年 → 4年 → 3年 → 2年 → 1年（MI → AC → BC / 出席番号順）で自動整列します。</p>
       <div style="display:flex; gap:10px;">
-        <button class="btn-secondary" onclick="loadRoster('grade')">学年順で並び替え</button>
-        <button class="btn-secondary" onclick="loadRoster('dept')">学科順で並び替え</button>
+        <button class="btn-secondary" onclick="loadRoster('grade')">学年・出席番号順（標準）</button>
+        <button class="btn-secondary" onclick="loadRoster('dept')">学科・学年順</button>
       </div>
       <div id="roster-list" style="margin-top:15px;"></div>
     </div>
@@ -726,7 +715,7 @@
     <div class="card admin-card">
       <h3>三役専用管理メニュー</h3>
 
-      <!-- 1. イベント作成・出欠集計（三役専用） -->
+      <!-- 0. イベント作成・出欠集計（三役専用） -->
       <h4>1. イベント作成・出欠集計（参加者・欠席者・未入力者確認）</h4>
       <p style="font-size:0.8rem; color:var(--text-sub); margin-top:0;">作成したイベントは「出欠」タブに表示され、部員が出欠を回答できます。欠席者および未入力者の一覧は三役のみ閲覧できます。</p>
       <form onsubmit="handleCreateAttendanceEvent(event)">
@@ -871,6 +860,8 @@
     <form id="form-profile" onsubmit="handleSaveProfile(event)">
       <label>名前（例: 村田柾陽）</label>
       <input type="text" id="prof-name" placeholder="村田柾陽" required>
+      <label>ふりがな（ひらがな・名簿の出席番号順並び替え用）</label>
+      <input type="text" id="prof-furigana" placeholder="例: むらたまさはる" required>
       <label>LINE表示名（例: まさはる）</label>
       <input type="text" id="prof-line" placeholder="まさはる" required>
       <label>学年</label>
@@ -1172,6 +1163,7 @@
     if (mode === 'register') {
       titleEl.innerText = 'プロフィール新規登録';
       document.getElementById('prof-name').value = '';
+      document.getElementById('prof-furigana').value = '';
       document.getElementById('prof-line').value = '';
       document.getElementById('prof-grade').value = '1年';
       document.getElementById('prof-dept').value = 'AC';
@@ -1185,6 +1177,7 @@
       titleEl.innerText = 'プロフィール編集';
       if (currentUser) {
         document.getElementById('prof-name').value = currentUser.name || '';
+        document.getElementById('prof-furigana').value = currentUser.furigana || getAutoFurigana(currentUser.name) || '';
         document.getElementById('prof-line').value = currentUser.lineName || '';
         document.getElementById('prof-grade').value = currentUser.grade || '1年';
         document.getElementById('prof-dept').value = currentUser.dept || 'AC';
@@ -1237,6 +1230,7 @@
     e.preventDefault();
     const parts = Array.from(document.querySelectorAll('#part-chips .chip.selected')).map(c => c.dataset.part);
     const nameInput = document.getElementById('prof-name').value.trim();
+    const furiganaInput = document.getElementById('prof-furigana').value.trim();
     const lineInput = document.getElementById('prof-line').value.trim();
     const gradeInput = document.getElementById('prof-grade').value;
     const deptInput = gradeInput.includes('専攻科') ? '-' : document.getElementById('prof-dept').value;
@@ -1263,6 +1257,7 @@
         currentUser = {
           id: existingSameNameUser.id,
           name: nameInput,
+          furigana: furiganaInput || existingSameNameUser.furigana || '',
           lineName: lineInput,
           grade: gradeInput,
           dept: deptInput,
@@ -1278,6 +1273,7 @@
         currentUser = {
           id: (profileModalMode === 'edit' && currentUser) ? currentUser.id : 'user_' + Date.now(),
           name: nameInput,
+          furigana: furiganaInput,
           lineName: lineInput,
           grade: gradeInput,
           dept: deptInput,
@@ -1365,6 +1361,7 @@
     });
   }
 
+  // 一般部員（および全員）向けの「出欠」タブ回答UI（欠席者・未入力者一覧は非表示）
   function loadMemberEventAttendance() {
     const container = document.getElementById('member-events-attendance-list');
     if (!container) return;
@@ -1417,6 +1414,7 @@
     });
   }
 
+  // 三役専用：イベントごとの「参加者・欠席者・未入力者」集計表示
   function loadAdminEventAttendanceSummary() {
     const container = document.getElementById('admin-events-attendance-summary');
     if (!container) return;
@@ -1708,16 +1706,6 @@
     }, 200);
   }
 
-  function cancelUserReservation(resId, label) {
-    if (!confirm(`「${label}」の予約・譲受を取り消しますか？`)) return;
-    db.collection('reservations').doc(resId).delete().then(() => {
-      alert('予約を取り消しました。');
-      if (selectedDateStr) loadTimelineForDate(selectedDateStr);
-      loadMySchedule();
-      loadReminders();
-    });
-  }
-
   function loadTimelineForDate(dateStr) {
     document.getElementById('res-date').value = dateStr;
 
@@ -1732,7 +1720,6 @@
 
     const container = document.getElementById('timeline-list');
     const dayFixedSchedule = FIXED_WEEKLY_SCHEDULE[dayJP] || [];
-    const isExec = currentUser && ['部長', '副部長', '会計'].includes(currentUser.role);
 
     db.collection('reservations').where('date', '==', dateStr).get().then(snapshot => {
       let userResList = [];
@@ -1749,7 +1736,6 @@
         let purposeText = '';
         let cardClass = '';
         let onClickAction = '';
-        let rightActionBtn = '';
 
         if (banInfo) {
           cardClass = 'is-banned';
@@ -1759,24 +1745,15 @@
           if (userRes && userRes.isTransfer) {
             statusHtml = `<span class="status-tag transferred">${fixed.band}<br><small style="font-size:0.76rem; color:#e65100; font-weight:500;">代: ${userRes.purpose} (${userRes.userName})</small></span>`;
             purposeText = 'シフト譲受練習';
-            if (currentUser && (userRes.userId === currentUser.id || isExec)) {
-              const escapedPurpose = userRes.purpose.replace(/'/g, "\\'");
-              rightActionBtn = `<button class="btn-small btn-danger" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); cancelUserReservation('${userRes.id}', '${escapedPurpose} (譲受)')">取消</button>`;
-            }
           } else {
             statusHtml = `<span class="status-tag fixed">${fixed.band}</span>`;
             purposeText = '確定シフト';
             onClickAction = `onclick="promptTransfer('${dateStr}', '${slotStart}', '${slotEnd}', '${fixed.band}')"`;
-            rightActionBtn = `<button class="btn-small btn-secondary" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); promptTransfer('${dateStr}', '${slotStart}', '${slotEnd}', '${fixed.band}')">譲受</button>`;
           }
         } else if (userRes) {
           const timeRangeStr = userRes.startTime ? `${userRes.startTime}〜${userRes.endTime}` : slot;
           statusHtml = `<span class="status-tag user-res">${userRes.purpose}<br><small style="font-size:0.76rem; color:var(--text-sub); font-weight:500;">(${userRes.userName})</small></span>`;
           purposeText = `部員予約 [${timeRangeStr}]`;
-          if (currentUser && (userRes.userId === currentUser.id || isExec)) {
-            const escapedPurpose = userRes.purpose.replace(/'/g, "\\'");
-            rightActionBtn = `<button class="btn-small btn-danger" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); cancelUserReservation('${userRes.id}', '${escapedPurpose}')">取消</button>`;
-          }
         } else {
           cardClass = 'is-empty';
           statusHtml = `<span class="status-tag empty">予約可能<small>(タップで選択)</small></span>`;
@@ -1792,7 +1769,7 @@
             </div>
             <div class="time-slot-right">
               ${statusHtml}
-              ${rightActionBtn}
+              ${(!banInfo && fixed && !userRes) ? `<button class="btn-small btn-secondary" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); promptTransfer('${dateStr}', '${slotStart}', '${slotEnd}', '${fixed.band}')">譲受</button>` : ''}
             </div>
           </div>
         `;
@@ -1851,7 +1828,6 @@
       document.getElementById('admin-tab-btn').classList.add('hidden');
     }
 
-    if (selectedDateStr) loadTimelineForDate(selectedDateStr);
     loadMemberEventAttendance();
     loadReminders();
     loadMySchedule();
@@ -1926,13 +1902,12 @@
   function loadReminders() {
     if (!currentUser) return;
     const remindBox = document.getElementById('remind-area');
-    let normalMessages = [];
-    let roleAlertItems = [];
+    let messages = [];
 
     const myShifts = getMyUpcomingShifts();
     myShifts.forEach(s => {
       if (s.isToday) {
-        normalMessages.push(`[シフト] ${formatMonthDayWithWeek(s.date)} ${s.start}〜${s.end} にバンド「${s.band}」のシフトがあります。`);
+        messages.push(`[シフト] ${formatMonthDayWithWeek(s.date)} ${s.start}〜${s.end} にバンド「${s.band}」のシフトがあります。`);
       }
     });
 
@@ -1952,7 +1927,7 @@
         const d = doc.data();
         if (d.userId === currentUser.id) {
           const tDisplay = d.startTime ? `${d.startTime}〜${d.endTime}` : d.time;
-          normalMessages.push(`[本日予約] ${formatMonthDayWithWeek(d.date)} ${tDisplay} に部室予約があります (${d.purpose})`);
+          messages.push(`[本日予約] ${formatMonthDayWithWeek(d.date)} ${tDisplay} に部室予約があります (${d.purpose})`);
         }
       });
 
@@ -1962,7 +1937,7 @@
       evSnap.forEach(doc => {
         const ev = doc.data();
         if (!answeredEventIds.has(doc.id)) {
-          normalMessages.push(`[出欠未回答] イベント「${ev.title} (${formatMonthDayWithWeek(ev.date)})」の出欠が未入力です。「出欠」タブから回答してください。`);
+          messages.push(`[出欠未回答] イベント「${ev.title} (${formatMonthDayWithWeek(ev.date)})」の出欠が未入力です。「出欠」タブから回答してください。`);
         }
       });
 
@@ -1970,72 +1945,25 @@
         roleAlertSnap.forEach(doc => {
           const a = doc.data();
           const uTag = formatUserTag(a.userGrade, a.userDept);
-          roleAlertItems.push({
-            id: doc.id,
-            text: `${uTag}${a.userName} が「${a.role}」で${a.action}しました。`
-          });
+          messages.unshift(
+            `<span style="color:#c62828; font-weight:700;">[部長通知] ${uTag}${a.userName} が「${a.role}」で${a.action}しました。</span> ` +
+            `<button class="btn-small btn-secondary" style="padding:2px 8px; font-size:0.72rem; margin-left:4px;" onclick="dismissRoleAlert('${doc.id}')">確認済み</button>`
+          );
         });
       }
 
-      if (roleAlertItems.length === 0 && normalMessages.length === 0) {
+      if (messages.length > 0) {
+        remindBox.innerHTML = messages.join('<br>');
+        remindBox.classList.remove('hidden');
+      } else {
         remindBox.classList.add('hidden');
-        return;
       }
-
-      let html = '';
-      if (roleAlertItems.length > 0) {
-        html += `<div style="margin-bottom:${normalMessages.length > 0 ? '8px' : '0'};">`;
-        if (roleAlertItems.length >= 2) {
-          html += `
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <span style="color:#c62828; font-weight:700; font-size:0.8rem;">部長通知 (${roleAlertItems.length}件)</span>
-              <button type="button" class="btn-small btn-danger" style="padding:3px 10px; font-size:0.74rem;" onclick="dismissAllRoleAlerts()">部長通知をすべて消去</button>
-            </div>
-          `;
-        }
-        roleAlertItems.forEach(item => {
-          html += `
-            <div class="role-alert-row" id="role-alert-${item.id}">
-              <span style="color:#c62828; font-weight:700; flex:1; min-width:0; word-break:break-word;">[部長通知] ${item.text}</span>
-              <button type="button" class="btn-small btn-danger" style="padding:4px 10px; font-size:0.75rem; flex-shrink:0;" onclick="dismissRoleAlert('${item.id}')">消去</button>
-            </div>
-          `;
-        });
-        html += `</div>`;
-      }
-
-      if (normalMessages.length > 0) {
-        html += normalMessages.join('<br>');
-      }
-
-      remindBox.innerHTML = html;
-      remindBox.classList.remove('hidden');
     });
   }
 
   function dismissRoleAlert(alertId) {
-    const rowEl = document.getElementById(`role-alert-${alertId}`);
-    if (rowEl) rowEl.remove();
-
     db.collection('role_alerts').doc(alertId).delete().then(() => {
       loadReminders();
-    }).catch(err => {
-      console.error(err);
-      alert('通知の削除に失敗しました。通信環境を確認して再度お試しください。');
-      loadReminders();
-    });
-  }
-
-  function dismissAllRoleAlerts() {
-    db.collection('role_alerts').get().then(snapshot => {
-      const batch = db.batch();
-      snapshot.forEach(doc => batch.delete(doc.ref));
-      return batch.commit();
-    }).then(() => {
-      loadReminders();
-    }).catch(err => {
-      console.error(err);
-      alert('一括削除に失敗しました。再度お試しください。');
     });
   }
 
@@ -2053,14 +1981,11 @@
         if (d.date >= today) {
           const tDisplay = d.startTime ? `${d.startTime}〜${d.endTime}` : d.time;
           combinedItems.push({
-            id: doc.id,
             sortKey: `${d.date}_${d.startTime || '00:00'}`,
             dateDisplay: formatMonthDayWithWeek(d.date),
             time: tDisplay,
             label: `${d.purpose} ${d.isTransfer ? '(譲受枠)' : '(個人予約)'}`,
-            rawPurpose: d.purpose,
-            isTodayShift: false,
-            canCancel: true
+            isTodayShift: false
           });
         }
       });
@@ -2071,8 +1996,7 @@
           dateDisplay: formatMonthDayWithWeek(s.date),
           time: `${s.start}〜${s.end}`,
           label: `${s.band} (確定シフト)`,
-          isTodayShift: s.isToday,
-          canCancel: false
+          isTodayShift: s.isToday
         });
       });
 
@@ -2086,10 +2010,7 @@
       let html = '<ul style="margin:0; padding-left:18px; font-size:0.88rem; line-height:1.55;">';
       combinedItems.forEach(item => {
         const todayBadge = item.isTodayShift ? '<span class="today-shift-badge">シフト</span>' : '';
-        const cancelBtn = item.canCancel
-          ? `<button class="btn-small btn-danger" style="margin:0 0 0 8px; padding:2px 8px; font-size:0.72rem; vertical-align:middle;" onclick="cancelUserReservation('${item.id}', '${item.dateDisplay} ${item.time} ${item.rawPurpose.replace(/'/g, "\\'")}')">取消</button>`
-          : '';
-        html += `<li style="margin-bottom:6px;">${todayBadge}<strong>${item.dateDisplay} ${item.time}:</strong> ${item.label}${cancelBtn}</li>`;
+        html += `<li style="margin-bottom:4px;">${todayBadge}<strong>${item.dateDisplay} ${item.time}:</strong> ${item.label}</li>`;
       });
       html += '</ul>';
       container.innerHTML = html;
@@ -2781,19 +2702,194 @@
     });
   }
 
+  const ROSTER_READING_SORT_MAP = {
+    "松本心": "まつもとこころ",
+    "板坂陽斗": "いたさかはると",
+    "今村真翔": "いまむらまなと",
+    "岩﨑一樹": "いわさきかずき",
+    "岩崎一樹": "いわさきかずき",
+    "内山蓮": "うちやまれん",
+    "江藤慧": "えとうけい",
+    "木野遥": "きのはるか",
+    "園田隼也": "そのだしゅんや",
+    "西美咲希": "にしみさき",
+    "松永展明": "まつながのぶあき",
+    "渡辺陽高": "わたなべはるたか",
+    "北田陽菜": "きただはるな",
+    "米村煌嘉": "よねむらこうが",
+    "宗心詩汰": "そうしんしだ",
+    "高木丈翔": "たかぎたけと",
+    "髙木丈翔": "たかぎたけと",
+    "渡辺真生": "わたなべまお",
+    "池田竜将": "いけだりゅうしょう",
+    "大西輝": "おおにしひかる",
+    "髙松龍希": "たかまつりゅうき",
+    "高松龍希": "たかまつりゅうき",
+    "盛高雄寛": "もりたかたかひろ",
+    "森天使": "もりてんし",
+    "伊藤陽香里": "いとうひかり",
+    "吉良和佳": "きらわか",
+    "榊原ゆめ": "さかきばらゆめ",
+    "佐藤愛歌": "さとうあいか",
+    "澤村結奏": "さわむらゆいな",
+    "畠山優衣": "はたけやまゆい",
+    "小川翼聖": "おがわつばさ",
+    "加藤潤一": "かとうじゅんいち",
+    "迫田将大": "さこだしょうた",
+    "橋本彩良": "はしもとさら",
+    "山﨑佑琉": "やまざきゆうる",
+    "山崎佑琉": "やまざきゆうる",
+    "吉里彩心": "よしざとあこ",
+    "植木翔大": "うえきしょうた",
+    "泉保颯汰": "せんぼそうた",
+    "中嶋環": "なかしまたまき",
+    "中山大夢": "なかやまひろむ",
+    "迎田心輝": "むかえだしんき",
+    "村田柾陽": "むらたまさはる",
+    "山口隼人": "やまぐちはやと",
+    "山本芹奈": "やまもとせりな",
+    "渡辺悠斗": "わたなべゆうと",
+    "岡野碧花": "おかのあおか",
+    "櫻井冨稀": "さくらいふうき",
+    "桜井冨稀": "さくらいふうき",
+    "田尻紗矢佳": "たじりさやか",
+    "徳永湖子": "とくながここ",
+    "永広晃太郎": "ながひろこうたろう",
+    "中村栞梨": "なかむらしおり",
+    "松枝蒼平": "まつえだそうへい",
+    "宮崎瞬": "みやざきしゅん",
+    "荒田創輝": "あらたそうき",
+    "上濱直大": "うえはまなおひろ",
+    "上浜直大": "うえはまなおひろ",
+    "福田綾": "ふくだあや",
+    "上村大河": "うえむらたいが",
+    "阪田芽生": "さかためい",
+    "澤村唯愛": "さわむらゆあ",
+    "高柳桃子": "たかやなぎももこ",
+    "髙栁桃子": "たかやなぎももこ",
+    "辰己竜之進": "たつみりゅうのしん",
+    "廣田あい": "ひろたあい",
+    "広田あい": "ひろたあい",
+    "松本颯": "まつもとはやて",
+    "松本夏輝": "まつもとなつき",
+    "宮下惺空": "みやしたそら",
+    "山田聡太": "やまだそうた",
+    "井上大誠": "いのうえたいせい",
+    "下本海斗": "しももとかいと",
+    "田口一颯": "たぐちいっさ",
+    "本田月人": "ほんだつきと",
+    "森川愛子": "もりかわあいこ",
+    "山下七海": "やましたななみ",
+    "吉田優志": "よしだゆうし",
+    "相原優紀": "あいはらゆうき",
+    "家吉かみ理": "いえよしかみり",
+    "宍戸心胡": "ししどここ",
+    "嶋中ゆめ": "しまなかゆめ",
+    "辻山和樹": "つじやまかずき",
+    "辻󠄀山和樹": "つじやまかずき",
+    "星七海": "ほしななみ",
+    "村田隆晟": "むらたりゅうせい",
+    "村田隆晟": "むらたりゅうせい",
+    "吉住優希": "よしずみゆうき",
+    "岩﨑乙葉": "いわさきおとは",
+    "岩崎乙葉": "いわさきおとは",
+    "江口夏帆": "えぐちなつほ",
+    "櫻井晃紀": "さくらいこうき",
+    "桜井晃紀": "さくらいこうき",
+    "髙岡海斗": "たかおかかいと",
+    "高岡海斗": "たかおかかいと",
+    "冨吉紫百合": "とみよししゆり",
+    "富吉紫百合": "とみよししゆり",
+    "中込創太": "なかごみそうた",
+    "舟木絢音": "ふなきあやね",
+    "米本誇太郎": "よねもとこたろう",
+    "加藤幸志郎": "かとうこうしろう",
+    "宗心日和多": "そうしんひわだ"
+  };
+
+  function getAutoFurigana(name) {
+    if (!name) return '';
+    const clean = name.replace(/[\s ]+/g, '');
+    return ROSTER_READING_SORT_MAP[clean] || '';
+  }
+
+  function toHiragana(str) {
+    if (!str) return '';
+    return str.replace(/[\u30a1-\u30f6]/g, m => String.fromCharCode(m.charCodeAt(0) - 0x60)).replace(/[\s ]+/g, '');
+  }
+
+  function getGradeRank(grade) {
+    const order = {
+      '専攻科2年': 1,
+      '専攻科1年': 2,
+      '5年': 3,
+      '4年': 4,
+      '3年': 5,
+      '2年': 6,
+      '1年': 7
+    };
+    return order[grade] || 99;
+  }
+
+  function getDeptRank(grade, dept) {
+    if (grade && grade.includes('専攻科')) return 0;
+    const order = { 'MI': 1, 'AC': 2, 'BC': 3 };
+    return order[dept] || 99;
+  }
+
   function loadRoster(sortBy) {
     const container = document.getElementById('roster-list');
     db.collection('users').get().then(snapshot => {
       let users = [];
       snapshot.forEach(doc => users.push(doc.data()));
-      users.sort((a, b) => (a[sortBy] > b[sortBy]) ? 1 : -1);
 
-      let html = '<table style="width:100%; text-align:left; border-collapse:collapse; font-size:0.88rem;"><tr><th>学年/学科</th><th>名前 (LINE)</th><th>パート</th><th>役職</th></tr>';
+      users.sort((a, b) => {
+        const gA = getGradeRank(a.grade);
+        const gB = getGradeRank(b.grade);
+        const dA = getDeptRank(a.grade, a.dept);
+        const dB = getDeptRank(b.grade, b.dept);
+
+        if (sortBy === 'dept') {
+          if (dA !== dB) return dA - dB;
+          if (gA !== gB) return gA - gB;
+        } else {
+          if (gA !== gB) return gA - gB;
+          if (dA !== dB) return dA - dB;
+        }
+
+        const furiA = toHiragana(a.furigana) || getAutoFurigana(a.name) || a.name || '';
+        const furiB = toHiragana(b.furigana) || getAutoFurigana(b.name) || b.name || '';
+        return furiA.localeCompare(furiB, 'ja');
+      });
+
+      if (users.length === 0) {
+        container.innerHTML = '<p style="color:var(--text-sub); font-size:0.88rem;">まだ登録されている部員はいません。</p>';
+        return;
+      }
+
+      let html = '<table style="width:100%; text-align:left; border-collapse:collapse; font-size:0.88rem;"><tr><th style="width:36px;">No.</th><th>学年/学科</th><th>名前 (LINE)</th><th>パート</th><th>役職</th></tr>';
+      let currentGradeGroup = null;
+      let gradeCounter = 0;
+
       users.forEach(u => {
+        if (sortBy === 'grade') {
+          const grpKey = (u.grade && u.grade.includes('専攻科')) ? '専攻科' : (u.grade || '');
+          if (grpKey !== currentGradeGroup) {
+            currentGradeGroup = grpKey;
+            gradeCounter = 1;
+          } else {
+            gradeCounter++;
+          }
+        } else {
+          gradeCounter++;
+        }
+
         const uTag = formatUserTag(u.grade, u.dept);
+        const furiLabel = u.furigana ? `<div style="font-size:0.7rem; color:var(--text-sub); line-height:1.2;">${u.furigana}</div>` : '';
         html += `<tr style="border-bottom:1px solid var(--border-color);">
+          <td style="padding:10px 4px 10px 0; color:var(--text-sub); font-weight:700; white-space:nowrap;">${gradeCounter}</td>
           <td style="padding:10px 4px 10px 0; white-space:nowrap;"><strong>${uTag}</strong></td>
-          <td style="padding:10px 4px;">${u.name}<br><small style="color:var(--text-sub);">(${u.lineName})</small></td>
+          <td style="padding:10px 4px;">${furiLabel}${u.name}<br><small style="color:var(--text-sub);">(${u.lineName})</small></td>
           <td style="padding:10px 4px;">${u.parts ? u.parts.join(',') : ''}</td>
           <td style="padding:10px 0; white-space:nowrap;">${u.role}</td>
         </tr>`;
@@ -2993,7 +3089,7 @@
   function resetPersonalData() {
     if (!confirm("本当に名簿・部員プロフィールや予約・出欠などの個人データをリセットしますか？確定シフト枠とバンド名一覧は保持されます。")) return;
 
-    const collectionsToDelete = ['users', 'reservations', 'attendance', 'shift_requests', 'notices', 'ban_periods', 'attendance_events', 'event_attendance', 'role_alerts'];
+    const collectionsToDelete = ['users', 'reservations', 'attendance', 'shift_requests', 'notices', 'ban_periods', 'attendance_events', 'event_attendance'];
     
     let promises = collectionsToDelete.map(colName => {
       return db.collection(colName).get().then(snapshot => {

@@ -1721,6 +1721,18 @@
     }, 200);
   }
 
+  function cancelReservation(resId, purposeLabel, dateStr) {
+    if (!currentUser) return alert('先にログインしてください');
+    if (!confirm(`「${purposeLabel}」の予約を取り消しますか？`)) return;
+    db.collection('reservations').doc(resId).delete().then(() => {
+      alert('予約を取り消しました。');
+      const targetDate = dateStr || selectedDateStr;
+      if (targetDate) loadTimelineForDate(targetDate);
+      loadMySchedule();
+      loadReminders();
+    });
+  }
+
   function loadTimelineForDate(dateStr) {
     document.getElementById('res-date').value = dateStr;
 
@@ -1735,6 +1747,7 @@
 
     const container = document.getElementById('timeline-list');
     const dayFixedSchedule = FIXED_WEEKLY_SCHEDULE[dayJP] || [];
+    const isExec = currentUser && ['部長', '副部長', '会計'].includes(currentUser.role);
 
     db.collection('reservations').where('date', '==', dateStr).get().then(snapshot => {
       let userResList = [];
@@ -1751,6 +1764,7 @@
         let purposeText = '';
         let cardClass = '';
         let onClickAction = '';
+        let rightActionBtnHtml = '';
 
         if (banInfo) {
           cardClass = 'is-banned';
@@ -1760,15 +1774,24 @@
           if (userRes && userRes.isTransfer) {
             statusHtml = `<span class="status-tag transferred">${fixed.band}<br><small style="font-size:0.76rem; color:#e65100; font-weight:500;">代: ${userRes.purpose} (${userRes.userName})</small></span>`;
             purposeText = 'シフト譲受練習';
+            if (currentUser && (userRes.userId === currentUser.id || isExec)) {
+              const escapedPurpose = `${userRes.purpose} (譲受枠)`.replace(/'/g, "\\'");
+              rightActionBtnHtml = `<button class="btn-small btn-danger" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); cancelReservation('${userRes.id}', '${escapedPurpose}', '${dateStr}')">取消</button>`;
+            }
           } else {
             statusHtml = `<span class="status-tag fixed">${fixed.band}</span>`;
             purposeText = '確定シフト';
             onClickAction = `onclick="promptTransfer('${dateStr}', '${slotStart}', '${slotEnd}', '${fixed.band}')"`;
+            rightActionBtnHtml = `<button class="btn-small btn-secondary" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); promptTransfer('${dateStr}', '${slotStart}', '${slotEnd}', '${fixed.band}')">譲受</button>`;
           }
         } else if (userRes) {
           const timeRangeStr = userRes.startTime ? `${userRes.startTime}〜${userRes.endTime}` : slot;
           statusHtml = `<span class="status-tag user-res">${userRes.purpose}<br><small style="font-size:0.76rem; color:var(--text-sub); font-weight:500;">(${userRes.userName})</small></span>`;
           purposeText = `部員予約 [${timeRangeStr}]`;
+          if (currentUser && (userRes.userId === currentUser.id || isExec)) {
+            const escapedPurpose = userRes.purpose.replace(/'/g, "\\'");
+            rightActionBtnHtml = `<button class="btn-small btn-danger" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); cancelReservation('${userRes.id}', '${escapedPurpose}', '${dateStr}')">取消</button>`;
+          }
         } else {
           cardClass = 'is-empty';
           statusHtml = `<span class="status-tag empty">予約可能<small>(タップで選択)</small></span>`;
@@ -1784,7 +1807,7 @@
             </div>
             <div class="time-slot-right">
               ${statusHtml}
-              ${(!banInfo && fixed && !userRes) ? `<button class="btn-small btn-secondary" style="margin:0; flex-shrink:0; padding:5px 9px; font-size:0.75rem;" onclick="event.stopPropagation(); promptTransfer('${dateStr}', '${slotStart}', '${slotEnd}', '${fixed.band}')">譲受</button>` : ''}
+              ${rightActionBtnHtml}
             </div>
           </div>
         `;
@@ -1996,11 +2019,15 @@
         if (d.date >= today) {
           const tDisplay = d.startTime ? `${d.startTime}〜${d.endTime}` : d.time;
           combinedItems.push({
+            id: doc.id,
+            rawDate: d.date,
+            purpose: d.purpose,
             sortKey: `${d.date}_${d.startTime || '00:00'}`,
             dateDisplay: formatMonthDayWithWeek(d.date),
             time: tDisplay,
             label: `${d.purpose} ${d.isTransfer ? '(譲受枠)' : '(個人予約)'}`,
-            isTodayShift: false
+            isTodayShift: false,
+            canCancel: true
           });
         }
       });
@@ -2011,7 +2038,8 @@
           dateDisplay: formatMonthDayWithWeek(s.date),
           time: `${s.start}〜${s.end}`,
           label: `${s.band} (確定シフト)`,
-          isTodayShift: s.isToday
+          isTodayShift: s.isToday,
+          canCancel: false
         });
       });
 
@@ -2025,7 +2053,10 @@
       let html = '<ul style="margin:0; padding-left:18px; font-size:0.88rem; line-height:1.55;">';
       combinedItems.forEach(item => {
         const todayBadge = item.isTodayShift ? '<span class="today-shift-badge">シフト</span>' : '';
-        html += `<li style="margin-bottom:4px;">${todayBadge}<strong>${item.dateDisplay} ${item.time}:</strong> ${item.label}</li>`;
+        const cancelBtn = item.canCancel
+          ? `<button class="btn-small btn-danger" style="padding:2px 8px; font-size:0.72rem; margin-left:6px; vertical-align:middle;" onclick="cancelReservation('${item.id}', '${item.purpose.replace(/'/g, "\\'")}', '${item.rawDate}')">取消</button>`
+          : '';
+        html += `<li style="margin-bottom:6px;">${todayBadge}<strong>${item.dateDisplay} ${item.time}:</strong> ${item.label}${cancelBtn}</li>`;
       });
       html += '</ul>';
       container.innerHTML = html;
